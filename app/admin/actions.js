@@ -8,7 +8,7 @@ import { slugify } from '@/lib/format';
 import { promoCode, promoPattern } from '@/lib/promotions';
 
 export async function signIn(form) {
-  if (!(await startAdminSession(form.get('key')))) redirect('/admin/login?error=1');
+  if (!(await startAdminSession(form.get('email'), form.get('password') ?? form.get('key')))) redirect('/admin/login?error=1');
   redirect('/admin');
 }
 

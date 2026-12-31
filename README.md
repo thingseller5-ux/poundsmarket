@@ -42,7 +42,7 @@ npm.cmd start -- --port 3010
 
 ## Local data and integration
 
-Use `POUNDSMARKET_DATA_DIR` to point to a separate database directory. Set `POUNDSMARKET_ADMIN_KEY` as a private environment variable for Vercel deployments. On other HTTPS hosts, use `POUNDSMARKET_SECURE_COOKIE=1`. The local server binds to loopback.
+Use `POUNDSMARKET_DATA_DIR` to point to a separate database directory. For Vercel admin sign-in, set `POUNDSMARKET_ADMIN_EMAIL` and the private `POUNDSMARKET_ADMIN_PASSWORD_HASH`. Generate the hash with `hashAdminPassword` from `lib/admin-credentials.js`. On other HTTPS hosts, use `POUNDSMARKET_SECURE_COOKIE=1`. The default local admin key is available on loopback when email sign-in is unconfigured.
 
 Copy `.env.example` to `.env.local` to configure the integrations. The app uses Supabase transaction pooling on port 6543 at runtime, including when `DATABASE_URL` points to the shared pooler's session port. Keep the Session pooler connection string for running migrations. On the first migration, stop the running SQLite instance before executing:
 
