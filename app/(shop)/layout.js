@@ -4,8 +4,8 @@ import { ShopHeader } from '@/components/shop-header';
 import { ShopFooter } from '@/components/shop-info';
 
 export const dynamic = 'force-dynamic';
-export default function ShopLayout({ children }) {
-  const categories = all('SELECT id,slug,name,parent_id FROM categories ORDER BY id');
+export default async function ShopLayout({ children }) {
+  const categories = await all('SELECT id,slug,name,parent_id FROM categories ORDER BY id');
   return <ShopProvider>
     <a className="skip-link" href="#content">Skip to content</a>
     <ShopHeader categories={categories}/>

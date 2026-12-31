@@ -4,18 +4,22 @@ import { all, catalog, storefrontSettings, storesInCategory } from '@/lib/db';
 import { DepartmentCards, ProductGrid, SectionHeading, StoreCards } from '@/components/shop';
 import { RecentProducts } from '@/components/saved';
 
-export default function Home() {
-  const categories = all('SELECT * FROM categories WHERE parent_id IS NULL ORDER BY id');
-  const deals = catalog({ deals: true, limit: 5 });
-  const picks = catalog({ sort: 'rating', limit: 12 }).filter(product => !deals.some(deal => deal.id === product.id)).slice(0, 5);
-  const stores = storesInCategory().filter(store => store.product_count > 0).slice(0, 3);
+export default async function Home() {
+  const [categories, deals, rated, sellers, hero] = await Promise.all([
+    all('SELECT * FROM categories WHERE parent_id IS NULL ORDER BY id'),
+    catalog({ deals: true, limit: 5 }),
+    catalog({ sort: 'rating', limit: 12 }),
+    storesInCategory(),
+    storefrontSettings(),
+  ]);
+  const picks = rated.filter(product => !deals.some(deal => deal.id === product.id)).slice(0, 5);
+  const stores = sellers.filter(store => store.product_count > 0).slice(0, 3);
   const home = categories.find(category => category.slug === 'home-kitchen') || categories[1];
   const outdoors = categories.find(category => category.slug === 'sports-outdoors') || categories[2];
   const featuredDepartments = [
     { heading: home?.name, image: home?.image, href: home && `/category/${home.slug}` },
     { heading: outdoors?.name, image: outdoors?.image, href: outdoors && `/category/${outdoors.slug}` },
   ].filter(item => item.href);
-  const hero = storefrontSettings();
   const secondaryLink = hero.secondary_link || (categories.length ? '/category/' + categories[0].slug : '/search');
   return <>
     <div className={`wrap home-lead ${featuredDepartments.length ? '' : 'hero-only'}`}>

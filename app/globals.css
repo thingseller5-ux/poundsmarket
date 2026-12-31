@@ -267,6 +267,9 @@ input[type=checkbox] { accent-color: #9c5816; width: 15px; height: 15px; margin:
 .status.delivered { color: #22643f; background: #e6f4eb; }
 .status.placed, .status.shipped { color: #225b8d; background: #e6f0fb; }
 .status.processing, .status.low { color: #804b0c; background: #fdf0dd; }
+.status.paid { color: #22643f; background: #e6f4eb; }
+.status.pending, .status.awaiting-payment { color: #804b0c; background: #fdf0dd; }
+.status.expired { color: #8d3029; background: #faeae8; }
 .status.cancelled { color: #8d3029; background: #faeae8; }
 .admin-edit-panel { max-width: 780px; }
 .admin-edit-form { padding: 14px 15px 18px; display: grid; gap: 12px; border-top: 1px solid #e3e9f0; }

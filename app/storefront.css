@@ -252,3 +252,15 @@
   .catalog-toolbar .secondary-button { min-width: 40px; padding-inline: 6px; }
   .support-form .form-pair { grid-template-columns: 1fr; gap: 6px; }
 }
+.basket-promo { border-block: 1px solid var(--border); padding: 10px 0; margin-bottom: 12px; }
+.basket-promo label { display: flex; gap: 6px; align-items: center; font-size: 13px; font-weight: 720; margin-bottom: 6px; }
+.basket-promo > div { display: flex; gap: 6px; }
+.basket-promo input { border: 1px solid #d9d0c6; border-radius: 5px; padding: 7px 8px; min-width: 0; width: 100%; color: var(--ink); }
+.basket-promo .secondary-button { min-height: 34px; }
+.basket-promo p { margin: 6px 0 0; }
+.promo-applied { display: flex; gap: 5px; align-items: center; color: #256548; font-size: 13px; }
+.summary .promo-discount { color: #256548; }
+.customer-shipment { background: #f9f3e9; border: 1px solid var(--border); border-radius: 7px; padding: 12px; margin-top: 12px; }
+.customer-shipment h3 { display: flex; align-items: center; gap: 6px; font-size: 16px; margin: 0 0 6px; }
+.customer-shipment p { margin: 6px 0; overflow-wrap: anywhere; }
+.customer-shipment .mono { font-family: ui-monospace, Consolas, monospace; }

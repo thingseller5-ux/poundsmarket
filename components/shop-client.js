@@ -2,8 +2,8 @@
 
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, Check, GitCompareArrows, Heart, Package, RotateCcw, ShoppingBag, Trash2, Truck, X } from 'lucide-react';
-import { money, shipping, statuses } from '@/lib/format';
+import { ArrowRight, Check, ExternalLink, GitCompareArrows, Heart, Package, RotateCcw, ShoppingBag, Tag, Trash2, Truck, X } from 'lucide-react';
+import { money, statuses } from '@/lib/format';
 
 const ShopContext = createContext(null);
 export const useShop = () => useContext(ShopContext);
@@ -14,6 +14,7 @@ export function ShopProvider({ children }) {
   const [compared, setCompared] = useState([]);
   const [recent, setRecent] = useState([]);
   const [orderRefs, setOrderRefs] = useState([]);
+  const [coupon, setCouponValue] = useState('');
   const currentCart = useRef([]);
   const currentSaved = useRef([]);
   const currentCompared = useRef([]);
@@ -34,6 +35,7 @@ export function ShopProvider({ children }) {
           setter(stored);
         }
       }
+      setCouponValue(localStorage.getItem('pm-coupon') || '');
     } catch {}
     setReady(true);
   }, []);
@@ -85,7 +87,12 @@ export function ShopProvider({ children }) {
     const items = currentOrders.current;
     update('orders', currentOrders, setOrderRefs, [id, ...items.filter(item => item !== id)].slice(0, 12));
   }
-  return <ShopContext.Provider value={{ cart, saved, compared, recent, orderRefs, ready, add, setQuantity, toggleSaved, toggleCompare, recordView, rememberOrder,
+  function setCoupon(value) {
+    const code = value.trim().toUpperCase();
+    setCouponValue(code);
+    try { localStorage.setItem('pm-coupon', code); } catch {}
+  }
+  return <ShopContext.Provider value={{ cart, saved, compared, recent, orderRefs, ready, coupon, setCoupon, add, setQuantity, toggleSaved, toggleCompare, recordView, rememberOrder,
     clearRecent: () => update('recent', currentRecent, setRecent, []), clearCompare: () => update('compare', currentCompared, setCompared, []),
     clear: () => update('cart', currentCart, setCart, []) }}>
     {children}
@@ -158,20 +165,21 @@ export function Empty({ title, description, icon = 'basket' }) {
   return <div className="empty-box"><Icon size={38}/><h2>{title}</h2><p>{description}</p><Link className="primary-button" href="/search">Browse products <ArrowRight size={17}/></Link></div>;
 }
 
-export function Basket({ checkout = false }) {
-  const { cart, saved, ready, setQuantity, toggleSaved, clear, rememberOrder } = useShop();
+export function Basket({ checkout = false, stripe = false }) {
+  const { cart, saved, ready, coupon, setCoupon, setQuantity, toggleSaved, clear, rememberOrder } = useShop();
   const [result, setResult] = useState(null);
   const [failed, setFailed] = useState('');
   const [message, setMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [confirmation, setConfirmation] = useState(null);
-  const [requestId, setRequestId] = useState('');
-  const body = JSON.stringify({ items: cart });
+  const request = useRef(null);
+  const body = JSON.stringify({ items: cart, coupon });
   const current = result?.body === body;
-  const items = current ? result.items : [];
+  const items = result?.items || [];
   const blocked = items.some(line => line.unavailable || line.quantity > line.stock);
-  const subtotal = items.filter(line => !line.unavailable).reduce((sum, line) => sum + line.price * line.quantity, 0);
-  const delivery = shipping(subtotal);
+  const subtotal = result?.subtotal || 0;
+  const delivery = result?.shipping || 0;
+  const promotion = result?.promotion;
 
   useEffect(() => {
     if (!ready || !cart.length) return;
@@ -181,7 +189,7 @@ export function Basket({ checkout = false }) {
       .then(async response => {
         const data = await response.json();
         if (!response.ok) throw new Error(data.error || 'Could not load your basket.');
-        setResult({ body, items: data.items });
+        setResult({ body, ...data });
       })
       .catch(error => { if (error.name !== 'AbortError') setFailed(error.message); });
     return () => controller.abort();
@@ -189,21 +197,29 @@ export function Basket({ checkout = false }) {
 
   async function submit(event) {
     event.preventDefault();
-    if (submitting) return;
-    const id = requestId || window.crypto.randomUUID();
-    setRequestId(id);
+    if (submitting || !current || failed || blocked || promotion?.error) return;
+    const form = Object.fromEntries(new FormData(event.currentTarget));
+    const payload = JSON.stringify({ items: cart, customer: form, coupon });
+    if (request.current?.payload !== payload) request.current = { payload, id: window.crypto.randomUUID() };
     setSubmitting(true);
     setMessage('');
-    const form = Object.fromEntries(new FormData(event.currentTarget));
     try {
       const response = await fetch('/api/checkout', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ items: cart, requestId: id, customer: form }),
+        body: JSON.stringify({ items: cart, requestId: request.current.id, customer: form, coupon }),
       });
       const order = await response.json();
-      if (!response.ok) throw new Error(order.error);
-      setConfirmation(order);
+      if (!response.ok) {
+        if (response.status === 409) request.current = null;
+        throw new Error(order.error);
+      }
       rememberOrder(order.id);
+      if (order.url) {
+        try { sessionStorage.setItem('pm-checkout-' + order.id, JSON.stringify(cart)); } catch {}
+        window.location.assign(order.url);
+        return;
+      }
+      setConfirmation(order);
       clear();
     } catch (error) {
       setMessage(error.message || 'Your order could not be placed.');
@@ -212,12 +228,12 @@ export function Basket({ checkout = false }) {
     }
   }
 
-  if (confirmation) return <div className="empty-box"><Check size={42}/><h1>Order placed</h1><p>Save your order number <strong>{confirmation.id}</strong>. Use it with your email to track your order.</p>
+  if (confirmation) return <div className="empty-box"><Check size={42}/><h1>{confirmation.paid ? 'Test payment confirmed' : 'Order placed'}</h1><p>Save your order number <strong>{confirmation.id}</strong>. Use it with your email to track your order.</p>
     <Link className="primary-button" href={`/orders?id=${encodeURIComponent(confirmation.id)}`}>Track order <ArrowRight size={17}/></Link></div>;
   if (!ready) return <p role="status">Loading your basket…</p>;
   if (!cart.length) return <Empty title="Your basket is empty" description="Find something you like and add it to your basket." />;
-  if (failed) return <div className="alert" role="alert">{failed} <button className="text-button" onClick={() => location.reload()}>Try again</button></div>;
-  if (!current) return <p role="status">Updating your basket…</p>;
+  if (!result && failed) return <div className="alert" role="alert">{failed} <button className="text-button" onClick={() => location.reload()}>Try again</button></div>;
+  if (!result) return <p role="status">Updating your basket…</p>;
   return <div className="basket-layout">
     {checkout ? <form id="checkout-form" className="surface checkout-form" onSubmit={submit}>
       <h2>Contact and delivery</h2>
@@ -226,7 +242,7 @@ export function Basket({ checkout = false }) {
       <label>Street address<input required name="address" autoComplete="street-address" maxLength={240}/></label>
       <div className="form-pair"><label>Town or city<input required name="city" autoComplete="address-level2" maxLength={100}/></label>
         <label>UK postcode<input required name="postcode" autoComplete="postal-code" maxLength={12}/></label></div>
-      <p className="muted">Local test checkout. No payment is collected.</p>
+      <p className="muted">{stripe ? 'You’ll enter test payment details on Stripe’s hosted checkout. No real payment is collected.' : 'Local test checkout. No payment is collected.'}</p>
       {message && <div className="alert" role="alert">{message}</div>}
     </form> : <div className="surface basket-items">{items.map(line => <div className="basket-item" key={line.id}>
       {line.image ? <img src={line.image} alt=""/> : <div className="line-placeholder"><Package size={26}/></div>}
@@ -239,12 +255,28 @@ export function Basket({ checkout = false }) {
         <button type="button" className="icon-button" aria-label={`Remove ${line.name || 'item'}`} onClick={() => setQuantity(line.id, 0)}><Trash2 size={18}/></button></div>
     </div>)}</div>}
     <aside className="surface summary"><h2>Order summary</h2>
+      <form key={coupon} className="basket-promo" onSubmit={event => {
+        event.preventDefault();
+        setMessage('');
+        setCoupon(String(new FormData(event.currentTarget).get('code') || ''));
+      }}>
+        <label htmlFor="basket-promo-code"><Tag size={16}/> Promo code</label>
+        <div><input id="basket-promo-code" name="code" autoComplete="off" placeholder="Enter code" maxLength={24} defaultValue={coupon}/>
+          <button type="submit" className="secondary-button" disabled={!current && !failed || submitting}>Apply</button></div>
+        {coupon && <button type="button" className="basket-save" disabled={submitting} onClick={() => { setMessage(''); setCoupon(''); }}>Remove code</button>}
+        {current && promotion?.error && <p className="out-stock" role="alert">{promotion.error}</p>}
+        {current && promotion?.code && !promotion.error && <p className="promo-applied" role="status"><Check size={15}/> {promotion.code} applied</p>}
+      </form>
       <p className="basket-delivery-tip"><Truck size={17}/>{delivery ? `Add ${money(5000 - subtotal)} for free UK delivery` : 'Your basket qualifies for free UK delivery'}</p>
       <div><span>Subtotal</span><strong>{money(subtotal)}</strong></div>
+      {promotion?.discount > 0 && <div className="promo-discount"><span>Promo discount</span><strong>−{money(promotion.discount)}</strong></div>}
       <div><span>UK delivery</span><strong>{delivery ? money(delivery) : 'Free'}</strong></div>
-      <div className="summary-total"><span>Total</span><strong>{money(subtotal + delivery)}</strong></div>
-      {blocked ? <p className="out-stock">Update your basket to continue. {checkout && <Link href="/cart">Edit basket</Link>}</p> :
-        checkout ? <button form="checkout-form" className="primary-button" disabled={submitting}>{submitting ? 'Placing order…' : 'Place test order'} <ArrowRight size={17}/></button> :
+      <div className="summary-total"><span>Total</span><strong>{money(subtotal + delivery - (promotion?.discount || 0))}</strong></div>
+      {failed ? <p className="out-stock" role="alert">{failed} <button type="button" className="text-button" onClick={() => location.reload()}>Try again</button></p> :
+        !current ? <p role="status" className="muted">Updating your totals…</p> :
+        promotion?.error ? <p className="muted">Remove the code or meet its conditions to continue.</p> :
+        blocked ? <p className="out-stock">Update your basket to continue. {checkout && <Link href="/cart">Edit basket</Link>}</p> :
+        checkout ? <button form="checkout-form" className="primary-button" disabled={submitting}>{submitting ? 'Preparing checkout…' : stripe ? 'Continue to Stripe' : 'Place test order'} <ArrowRight size={17}/></button> :
           <Link className="primary-button" href="/checkout">Go to checkout <ArrowRight size={17}/></Link>}
     </aside>
   </div>;
@@ -273,10 +305,20 @@ export function OrderLookup({ initialId }) {
     <button className="primary-button" disabled={pending}>{pending ? 'Looking up…' : 'Track order'} <ArrowRight size={17}/></button>
     {state?.error && <div className="alert" role="alert">{state.error}</div>}
   </form><div>{state?.id && <section className="surface tracked-order" aria-live="polite"><small>{state.id}</small><h2>{state.status}</h2>
-    {state.status !== 'Cancelled' && <ol className="order-progress">{statuses.filter(status => status !== 'Cancelled').map((status, index) => <li key={status}
+    <p>Payment status <strong>{state.payment_status}</strong></p>
+    {statuses.includes(state.status) && state.status !== 'Cancelled' && <ol className="order-progress">{statuses.filter(status => status !== 'Cancelled').map((status, index) => <li key={status}
       className={index <= statuses.indexOf(state.status) ? 'reached' : ''} aria-current={status === state.status ? 'step' : undefined}>{status}</li>)}</ol>}
+    {state.shipment && <div className="customer-shipment"><h3><Truck size={19}/> Shipment details</h3>
+      <p>{[state.shipment.carrier, state.shipment.service].filter(Boolean).join(' · ') || 'Standard delivery'}</p>
+      {state.shipment.shipped_at && <p>Dispatched {new Date(state.shipment.shipped_at.replace(' ', 'T') + 'Z').toLocaleDateString('en-GB', { timeZone: 'Europe/London' })}</p>}
+      {state.shipment.untracked ? <p>This shipment is untracked.</p> : <>
+        <p>Tracking ID <strong className="mono">{state.shipment.tracking_number}</strong></p>
+        {state.shipment.tracking_url && <a className="secondary-button" href={state.shipment.tracking_url} target="_blank" rel="noreferrer">Track with carrier <ExternalLink size={16}/></a>}
+      </>}
+    </div>}
     <ul>{state.items.map(line => <li key={line.id}>{line.quantity} × {line.product_name} · {line.variant_name}</li>)}</ul>
-    <strong>Total {money(state.subtotal + state.shipping)}</strong>
+    {state.coupon_code && <p>Promo {state.coupon_code} saved {money(state.discount)}</p>}
+    <strong>Total {money(state.subtotal + state.shipping - state.discount)}</strong>
   </section>}
   {orderRefs.length > 0 && <section className="surface order-history"><h2>Orders on this device</h2>
     {orderRefs.map(id => <button key={id} type="button" className="secondary-button" onClick={() => { setReference(id); setState(null); }}>{id}</button>)}

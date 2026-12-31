@@ -15,7 +15,7 @@ const pages = {
   returns: {
     title: 'Returns and cancellations', description: 'Find the right next step for a PoundsMarket order.',
     sections: [
-      ['Cancel a test order', 'An order can be cancelled while it is placed or processing. Include your order reference when contacting support so the store operator can find it.'],
+      ['Cancel an unpaid checkout', 'Use the back link in Stripe Checkout, then close the payment session to release any reserved items. For help with a paid test order, include the reference in a support request.'],
       ['Orders marked as shipped or delivered', 'Send a support request with the item and order details. The local demo records requests for review and does not issue returns labels or payment refunds.'],
       ['Check your order', 'Use the tracking page to confirm the current status before submitting a request.'],
     ], action: ['Contact support', '/contact'],
@@ -40,7 +40,7 @@ const pages = {
     title: 'Marketplace terms', description: 'How shopping works in the local PoundsMarket demo.',
     sections: [
       ['Sample catalog', 'The seeded products, stores and ratings are for demonstration. Store operators can replace the catalog and edit stock and prices in the admin.'],
-      ['Test orders', 'Checkout places a test order and deducts local inventory. It does not charge a card or create a shipment.'],
+      ['Test orders', 'Checkout uses either a local test order or Stripe sandbox payment. Neither collects real funds or dispatches a shipment.'],
       ['Price and availability', 'The storefront shows the available options and prices. Checkout checks the current variant price and stock before placing a test order.'],
     ], action: ['Read about delivery', '/delivery'],
   },
@@ -79,7 +79,7 @@ export function ShopInfoPage({ page }) {
       <section className="surface info-copy"><h2>Common questions</h2>
         <details><summary>Where can I find my order number?</summary><p>It appears after checkout. You can also revisit your test order from the order history on this device.</p></details>
         <details><summary>Why did an item disappear from the basket?</summary><p>A product or option can become unavailable after it was added. Open your basket to review current stock and adjust quantities.</p></details>
-        <details><summary>Do I pay at checkout?</summary><p>Checkout records a local test order and does not collect a payment.</p></details>
+        <details><summary>Do I pay at checkout?</summary><p>Stripe Checkout runs in test mode when configured. Use Stripe test payment details for the sandbox.</p></details>
       </section>
     </>}
     {content && <div className="info-layout"><article className="surface info-copy">

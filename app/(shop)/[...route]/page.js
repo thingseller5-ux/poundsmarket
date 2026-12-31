@@ -5,6 +5,7 @@ import { Breadcrumbs, CatalogBrowser, DepartmentCards, ProductGrid, SectionHeadi
 import { Basket, OrderLookup, ProductPurchase } from '@/components/shop-client';
 import { ProductComparison, RecentProducts, SavedProducts } from '@/components/saved';
 import { infoTitles, ShopInfoPage } from '@/components/shop-info';
+import { stripeRequested } from '@/lib/payments';
 
 const pageNames = { search: 'Browse products', deals: 'Today’s deals', new: 'New arrivals', saved: 'Saved products', cart: 'Your basket',
   checkout: 'Checkout', orders: 'Track an order', stores: 'Store directory', departments: 'Shop by department',
@@ -17,7 +18,7 @@ export async function generateMetadata({ params }) {
   const { route: [page, slug] } = await params;
   const tables = { category: 'categories', store: 'stores', product: 'products' };
   const table = Object.hasOwn(tables, page) ? tables[page] : null;
-  return { title: table && slug ? one(`SELECT name FROM ${table} WHERE slug = ?`, slug)?.name : (Object.hasOwn(pageNames, page) ? pageNames[page] : 'Marketplace') };
+  return { title: table && slug ? (await one(`SELECT name FROM ${table} WHERE slug = ?`, slug))?.name : (Object.hasOwn(pageNames, page) ? pageNames[page] : 'Marketplace') };
 }
 
 export default async function ShopPage({ params, searchParams }) {
@@ -36,22 +37,25 @@ export default async function ShopPage({ params, searchParams }) {
   const options = { query: filters.q, sort: filters.sort, min: price(filters.min), max: price(filters.max), stock: filters.stock === '1',
     rating: Number(filters.rating), deals: page === 'deals' || filters.discount === '1',
     limit: pageSize + 1, offset: (pageNumber - 1) * pageSize };
-  const categories = all('SELECT * FROM categories ORDER BY id');
+  const categories = await all('SELECT * FROM categories ORDER BY id');
   const departments = categories.filter(category => !category.parent_id);
 
   const categoryOptions = (parent) => categories.flatMap(category => {
     if (parent && category.id === parent.id) return [];
-    const trail = categoryTrail(category.id);
+    const trail = categoryTrail(category.id, categories);
     if (parent && !trail.some(level => level.id === parent.id)) return [];
     return [{ ...category, label: trail.slice(parent ? trail.findIndex(level => level.id === parent.id) + 1 : 0).map(level => level.name).join(' › ') }];
   });
 
   if (page === 'product') {
-    const product = productBySlug(slug);
+    const product = await productBySlug(slug);
     if (!product) notFound();
-    const variants = all('SELECT * FROM variants WHERE product_id = ? AND active = 1 ORDER BY id', product.id);
-    const trail = categoryTrail(product.category_id);
-    const related = catalog({ category: trail[0]?.id, limit: 6 }).filter(item => item.id !== product.id).slice(0, 5);
+    const trail = categoryTrail(product.category_id, categories);
+    const [variants, recommendations] = await Promise.all([
+      all('SELECT * FROM variants WHERE product_id = ? AND active = 1 ORDER BY id', product.id),
+      catalog({ category: trail[0]?.id, limit: 6 }),
+    ]);
+    const related = recommendations.filter(item => item.id !== product.id).slice(0, 5);
     return <div className="wrap page-content">
       <Breadcrumbs entries={[...trailEntries(trail), { name: product.store_name, href: `/store/${product.store_slug}` }, { name: product.name }]}/>
       <ProductPurchase key={product.id} product={product} variants={variants}/>
@@ -73,21 +77,21 @@ export default async function ShopPage({ params, searchParams }) {
   }
 
   if (page === 'category' || page === 'store') {
-    const category = page === 'category' ? one('SELECT * FROM categories WHERE slug = ?', slug) : null;
-    const store = page === 'store' ? one('SELECT * FROM stores WHERE slug = ?', slug) : null;
+    const category = page === 'category' ? categories.find(item => item.slug === slug) : null;
+    const store = page === 'store' ? await one('SELECT * FROM stores WHERE slug = ?', slug) : null;
     if (!category && !store) notFound();
     const record = category || store;
-    const trail = trailEntries(categoryTrail(category?.id || store.category_id));
+    const trail = trailEntries(categoryTrail(category?.id || store.category_id, categories));
     if (store) trail.push({ name: store.name });
     else trail[trail.length - 1].href = undefined;
     const children = category ? categories.filter(child => child.parent_id === category.id) : [];
     const descendants = category ? categoryOptions(category) : [];
     const selectedCategory = descendants.find(item => item.slug === filters.department);
-    const stores = category ? storesInCategory(category.id) : [];
-    const allowedStores = selectedCategory ? storesInCategory(selectedCategory.id) : stores;
+    const stores = category ? await storesInCategory(category.id) : [];
+    const allowedStores = selectedCategory ? await storesInCategory(selectedCategory.id) : stores;
     const selectedStore = allowedStores.find(item => item.slug === filters.seller);
     const pageFilters = { ...filters, department: selectedCategory?.slug || '', seller: selectedStore?.slug || '' };
-    const products = catalog({ ...options, category: selectedCategory?.id || category?.id, store: store?.id || selectedStore?.id });
+    const products = await catalog({ ...options, category: selectedCategory?.id || category?.id, store: store?.id || selectedStore?.id });
     const pathname = category ? categoryPath(category) : storePath(store);
     return <div className="wrap page-content">
       <Breadcrumbs entries={trail}/>
@@ -105,10 +109,10 @@ export default async function ShopPage({ params, searchParams }) {
   const title = page === 'search' && filters.q ? `Results for “${filters.q}”` : pageNames[page];
   const browsing = ['search', 'deals', 'new'].includes(page);
   const department = categories.find(category => category.slug === filters.department);
-  const stores = browsing || page === 'stores' ? storesInCategory(department?.id) : [];
+  const stores = browsing || page === 'stores' ? await storesInCategory(department?.id) : [];
   const seller = stores.find(store => store.slug === filters.seller);
   const pageFilters = { ...filters, department: department?.slug || '', seller: seller?.slug || '' };
-  const products = browsing ? catalog({ ...options, category: department?.id, store: seller?.id }) : [];
+  const products = browsing ? await catalog({ ...options, category: department?.id, store: seller?.id }) : [];
   const storeMatches = stores.filter(store => `${store.name} ${store.category_name} ${store.description}`.toLowerCase().includes(filters.q.toLowerCase()));
   return <div className="wrap page-content">
     <Breadcrumbs entries={page === 'checkout' ? [{ name: 'Your basket', href: '/cart' }, { name: title }] : [{ name: title }]}/>
@@ -130,7 +134,7 @@ export default async function ShopPage({ params, searchParams }) {
     {page === 'compare' && <ProductComparison/>}
     {page === 'recent' && <RecentProducts/>}
     {page === 'cart' && <Basket/>}
-    {page === 'checkout' && <Basket checkout/>}
+    {page === 'checkout' && <Basket checkout stripe={stripeRequested()}/>}
     {page === 'orders' && <OrderLookup initialId={scalar(input.id)}/>}
   </div>;
 }
