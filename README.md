@@ -44,7 +44,7 @@ npm.cmd start -- --port 3010
 
 Use `POUNDSMARKET_DATA_DIR` to point to a separate database directory. On an HTTPS deployment, use `POUNDSMARKET_SECURE_COOKIE=1`. The local server binds to loopback.
 
-Copy `.env.example` to `.env.local` to configure the integrations. Use the Supabase Session pooler connection string for `DATABASE_URL`. On the first migration, stop the running SQLite instance before executing:
+Copy `.env.example` to `.env.local` to configure the integrations. The app uses Supabase transaction pooling on port 6543 at runtime, including when `DATABASE_URL` points to the shared pooler's session port. Keep the Session pooler connection string for running migrations. On the first migration, stop the running SQLite instance before executing:
 
 ```powershell
 npm.cmd run db:migrate

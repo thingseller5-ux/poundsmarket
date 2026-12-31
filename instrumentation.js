@@ -1,5 +1,5 @@
 export async function register() {
-  if (process.env.NEXT_RUNTIME !== 'nodejs' || process.env.POUNDSMARKET_LOCAL_STRIPE_SYNC !== '1') return;
+  if (process.env.NEXT_RUNTIME !== 'nodejs' || process.env.VERCEL || process.env.VERCEL_ENV || process.env.POUNDSMARKET_LOCAL_STRIPE_SYNC !== '1') return;
   const { reconcileStripeOrders, stripeRequested } = await import('./lib/payments.js');
   if (!stripeRequested()) return;
   let busy = false;
