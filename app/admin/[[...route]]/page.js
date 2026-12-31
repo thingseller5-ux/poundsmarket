@@ -4,7 +4,7 @@ import { ArrowDownRight, ArrowLeft, ArrowRight, BadgePercent, Boxes, ChartNoAxes
 import { mutate, signIn, signOut } from '@/app/admin/actions';
 import { AdminOrderDetail, AdminOrderQueue, OrderStatus } from '@/components/admin-orders';
 import { AdminPromotionEditor, AdminPromotions } from '@/components/admin-promotions';
-import { adminSession, localAdminKey } from '@/lib/admin-auth';
+import { adminSession, hostedAdmin, localAdminKey } from '@/lib/admin-auth';
 import { all, categoryTrail, one, storefrontSettings } from '@/lib/db';
 import { money } from '@/lib/format';
 import '../admin.css';
@@ -46,17 +46,18 @@ function Console({ current, children }) {
 }
 
 function Login({ error }) {
-  localAdminKey();
+  const available = Boolean(localAdminKey());
+  const hosted = hostedAdmin();
   return <main className="admin-login"><div className="login-panel">
     <Link href="/" className="brand"><span className="brand-icon">£</span><span>PoundsMarket</span></Link>
     <h1>Marketplace admin</h1>
-    <p>Use your local admin key to sign in.</p>
-    <form action={signIn}>
+    <p>{available ? (hosted ? 'Use your admin key to sign in.' : 'Use your local admin key to sign in.') : 'Admin access is awaiting configuration.'}</p>
+    {available && <form action={signIn}>
       <label>Admin key<input name="key" type="password" autoComplete="current-password" maxLength={500} required autoFocus/></label>
       {error && <p className="alert" role="alert">That admin key did not match.</p>}
       <button className="admin-primary">Sign in <ArrowRight size={16}/></button>
-    </form>
-    <small>For the default setup, read <code>data/admin-key.txt</code> in the project folder.</small>
+    </form>}
+    {!hosted && <small>For the default setup, read <code>data/admin-key.txt</code> in the project folder.</small>}
     <Link className="admin-text-link" href="/"><ArrowLeft size={16}/> Back to storefront</Link>
   </div></main>;
 }
