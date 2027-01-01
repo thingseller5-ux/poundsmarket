@@ -85,7 +85,7 @@ export function ProductComparison() {
         {state.products.map(product => <th scope="col" key={product.slug}>
           <button className="icon-button" aria-label={`Remove ${product.name || 'unavailable product'} from comparison`} onClick={() => toggleCompare(product.slug)}><X size={16}/></button>
           {product.unavailable ? <span>Product unavailable</span> : <Link href={`/product/${product.slug}`}>
-            {product.variant_image || product.image ? <img src={product.variant_image || product.image} alt=""/> : <Package size={32}/>}
+            {product.cover_image || product.variant_image || product.image ? <img src={product.cover_image || product.variant_image || product.image} alt=""/> : <Package size={32}/>}
             {product.name}
           </Link>}
         </th>)}</tr></thead><tbody>{rows.map(([label, value]) => <tr key={label}><th scope="row">{label}</th>

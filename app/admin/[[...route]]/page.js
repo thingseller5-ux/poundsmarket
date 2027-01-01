@@ -4,9 +4,11 @@ import { ArrowDownRight, ArrowLeft, ArrowRight, BadgePercent, Boxes, ChartNoAxes
 import { mutate, signIn, signOut } from '@/app/admin/actions';
 import { AdminOrderDetail, AdminOrderQueue, OrderStatus } from '@/components/admin-orders';
 import { AdminPromotionEditor, AdminPromotions } from '@/components/admin-promotions';
+import { AdminProductGallery } from '@/components/admin-product-gallery';
 import { adminLoginMode, adminSession } from '@/lib/admin-auth';
 import { all, categoryTrail, one, storefrontSettings } from '@/lib/db';
 import { money } from '@/lib/format';
+import { coverImageSql, productPhotos } from '@/lib/product-images';
 import '../admin.css';
 
 export const dynamic = 'force-dynamic';
@@ -114,6 +116,7 @@ function SearchRecords({ current, query, selected }) {
   return <form className="admin-filter" action={`/admin/${current}`}>
     <label className="admin-search"><Search size={17}/><input name="q" type="search" defaultValue={query} placeholder="Search records…" aria-label="Search records"/></label>
     {current === 'inventory' && <label className="admin-check"><input name="stock" type="checkbox" value="low" defaultChecked={selected === 'low'}/> Low stock only</label>}
+    {current === 'products' && <label className="admin-check"><input name="photos" type="checkbox" value="missing" defaultChecked={selected === 'missing'}/> No uploaded photos</label>}
     <button className="admin-secondary">Apply</button>{(query || selected) && <Link className="admin-text-link" href={`/admin/${current}`}>Clear</Link>}
   </form>;
 }
@@ -139,12 +142,16 @@ async function Records({ current, input }) {
     ]);
     rows = stores.map(row => [editLink(current, row), categoryTrail(row.category_id, categories).map(c => c.name).join(' / '), row.products, row.slug]);
   } else if (current === 'products') {
-    details = 'Manage listings, visibility, merchandising and variants.';
-    head = ['Name', 'Store', 'Variants', 'Stock', 'Visibility'];
+    details = 'Manage listings, galleries, visibility and variants.';
+    selected = input.photos === 'missing' ? 'missing' : '';
+    head = ['Product', 'Store', 'Photos', 'Variants', 'Stock', 'Visibility'];
     rows = (await all(`SELECT p.*,s.name AS store_name, (SELECT COUNT(*) FROM variants WHERE product_id=p.id AND active=1) AS variants,
+      ${coverImageSql} AS cover_image, (SELECT COUNT(*) FROM product_images WHERE product_id=p.id) AS photo_count,
       (SELECT COALESCE(SUM(stock),0) FROM variants WHERE product_id=p.id AND active=1) AS stock
-      FROM products p JOIN stores s ON s.id=p.store_id WHERE instr(lower(p.name || ' ' || s.name || ' ' || p.slug), ?) > 0 ORDER BY p.id DESC`, match))
-      .map(row => [editLink(current, row), row.store_name, row.variants, row.stock,
+      FROM products p JOIN stores s ON s.id=p.store_id WHERE instr(lower(p.name || ' ' || s.name || ' ' || p.slug), ?) > 0
+      AND (?=0 OR NOT EXISTS (SELECT 1 FROM product_images WHERE product_id=p.id)) ORDER BY p.id DESC`, match, Number(!!selected)))
+      .map(row => [<div className="admin-product-cell">{(row.cover_image || row.image) && <img src={row.cover_image || row.image} alt="" loading="lazy"/>}{editLink(current, row)}</div>,
+        row.store_name, <Link className="admin-text-link" href={`/admin/products/${row.id}#product-images`}>{row.photo_count ? `${row.photo_count} ${row.photo_count === 1 ? 'photo' : 'photos'}` : 'Add photos'}</Link>, row.variants, row.stock,
         <span className={`status ${row.active && row.variants ? 'delivered' : ''}`}>{row.active ? (row.variants ? 'Visible' : 'Needs variant') : 'Hidden'}</span>]);
   } else if (current === 'inventory') {
     details = 'Track stock and open any variant to adjust quantities, pricing and availability.';
@@ -152,7 +159,7 @@ async function Records({ current, input }) {
     head = ['Product', 'Variant', 'SKU', 'Price', 'In stock', 'Visibility'];
     rows = (await all(`SELECT v.*, p.name AS product, p.active AS product_active FROM variants v JOIN products p ON p.id=v.product_id
       WHERE instr(lower(p.name || ' ' || v.name || ' ' || v.sku), ?) > 0 AND (?=0 OR v.stock<=5) ORDER BY v.stock, v.id`, match, Number(!!selected)))
-      .map(row => [row.product, <Link className="admin-text-link" href={`/admin/products/${row.product_id}/variants/${row.id}`}>{row.name}</Link>,
+      .map(row => [<Link className="admin-text-link" href={`/admin/products/${row.product_id}`}>{row.product}</Link>, <Link className="admin-text-link" href={`/admin/products/${row.product_id}/variants/${row.id}`}>{row.name}</Link>,
         row.sku, money(row.price), <span className={`status ${row.stock <= 5 ? 'low' : 'delivered'}`}>{row.stock}</span>,
         row.active && row.product_active ? 'Visible' : 'Hidden']);
   }
@@ -182,11 +189,16 @@ async function Editor({ current, record, product }) {
   const categories = ['categories', 'stores'].includes(current) ? await all('SELECT * FROM categories ORDER BY id') : [];
   const sellers = current === 'products' ? await all('SELECT id,name FROM stores ORDER BY name') : [];
   const variants = current === 'products' && record ? await all('SELECT * FROM variants WHERE product_id=? ORDER BY id', record.id) : [];
+  const photos = current === 'products' && record ? await productPhotos(record.id) : [];
   const storefront = current === 'categories' ? 'category' : current.slice(0, -1);
   return <>
     <Heading title={record ? record.name : `Add ${type}`} detail={isVariant ? product.name : undefined} back={{ href: base, label: isVariant ? 'Back to product' : `Back to ${current}` }}
       action={record && !isVariant && <Link className="admin-secondary" href={`/${storefront}/${record.slug}`}><ExternalLink size={16}/> View storefront</Link>}/>
-    <section className="admin-panel admin-edit-panel"><div className="admin-panel-title"><h2>{type[0].toUpperCase() + type.slice(1)} details</h2></div>
+    {current === 'products' && record && <nav className="product-editor-nav" aria-label="Product sections">
+      <a href="#product-details">Details</a><a href="#product-images">Photos</a><a href="#product-variants">Variants</a>
+      {(!record.active || !variants.some(variant => variant.active)) && <span className="status">{record.active ? 'Needs a visible variant' : 'Hidden'}</span>}
+    </nav>}
+    <section id={current === 'products' ? 'product-details' : undefined} className="admin-panel admin-edit-panel"><div className="admin-panel-title"><h2>{type[0].toUpperCase() + type.slice(1)} details</h2></div>
       <form className="admin-edit-form" action={action}>
         <TextInput name="name" label={isVariant ? 'Option name' : 'Name'} value={record?.name} required maxLength={100}/>
         {!isVariant && <TextInput name="slug" label="URL slug" value={record?.slug} maxLength={100} placeholder="Generated from name when blank"/>}
@@ -196,7 +208,12 @@ async function Editor({ current, record, product }) {
           <option key={c.id} value={c.id}>{categoryTrail(c.id, categories).map(row => row.name).join(' / ')}</option>)}</select></label>}
         {current === 'products' && <label>Store<select name="store" required defaultValue={record?.store_id || ''}><option value="" disabled>Select a store</option>{sellers.map(seller =>
           <option key={seller.id} value={seller.id}>{seller.name}</option>)}</select></label>}
-        {current !== 'stores' && <TextInput name="image" label={isVariant ? 'Variant image' : 'Image'} value={record?.image} maxLength={600} placeholder="/market/headphones.webp or https://…"/>}
+        {current === 'categories' && <TextInput name="image" label="Image URL" value={record?.image} maxLength={600} placeholder="/market/headphones.webp or https://…"/>}
+        {(current === 'products' || isVariant) && <details className="product-media-details">
+          <summary>Fallback image URL</summary>
+          <TextInput name="image" label="Image URL" value={record?.image} maxLength={600} placeholder="/market/headphones.webp or https://…"/>
+        </details>}
+        {isVariant && <Link href={`${base}#product-images`} className="admin-text-link">Assign photos from the product gallery</Link>}
         {!isVariant && <TextArea name="description" label="Description" value={record?.description} maxLength={current === 'products' ? 5000 : 1000} required={current === 'products'}/>}
         {current === 'products' && <TextArea name="highlights" label="Highlights · one per line" value={record?.highlights} maxLength={2500} rows={4}/>}
         {isVariant && <>{record && <input type="hidden" name="original_stock" value={record.stock}/>}
@@ -206,11 +223,12 @@ async function Editor({ current, record, product }) {
           <TextInput name="stock" label="Stock quantity" value={record?.stock ?? 0} type="number" required min="0" max="1000000" step="1"/></>}
         {(current === 'products' || isVariant) && <label className="admin-check"><input type="checkbox" name="active" defaultChecked={record ? !!record.active : true}/> Visible in storefront</label>}
         {current === 'products' && <label className="admin-check"><input type="checkbox" name="featured" defaultChecked={!!record?.featured}/> Prioritise in featured sorting</label>}
-        {current === 'products' && !record && <p className="muted">Add at least one visible variant after saving to make this product available in the catalog.</p>}
+        {current === 'products' && !record && <p className="muted">Save the product to upload photos and add variants. Add a visible variant with a price before shoppers can find it in the catalog.</p>}
         <div className="admin-editor-actions"><button className="admin-primary">Save {type}</button><Link className="admin-secondary" href={base}>Cancel</Link></div>
       </form>
     </section>
-    {current === 'products' && record && <section className="admin-panel">
+    {current === 'products' && record && <AdminProductGallery key={record.id} productId={record.id} photos={photos} variants={variants} fallback={record.image}/>}
+    {current === 'products' && record && <section id="product-variants" className="admin-panel">
       <div className="admin-panel-title"><h2>Variants</h2><Link className="admin-secondary" href={`${base}/${record.id}/variants/new`}><Plus size={16}/> Add variant</Link></div>
       <Table head={['Option', 'SKU', 'Price', 'Stock', 'Visibility']} empty="Add a variant to set price and stock."
         rows={variants.map(variant => [<Link className="admin-text-link" href={`${base}/${record.id}/variants/${variant.id}`}>{variant.name}</Link>, variant.sku,

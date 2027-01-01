@@ -121,21 +121,24 @@ export function CompareButton({ slug, compact = false }) {
   </button>;
 }
 
-export function ProductPurchase({ product, variants }) {
+export function ProductPurchase({ product, variants, photos }) {
   const { add, ready, recordView } = useShop();
   const [id, setId] = useState(variants.find(v => v.stock)?.id || variants[0]?.id);
   const [quantity, setQuantity] = useState(1);
   const option = variants.find(v => v.id === id) || variants[0];
-  const image = option?.image || product.image;
+  const [variantSelected, setVariantSelected] = useState(false);
   const [galleryImage, setGalleryImage] = useState(null);
-  const pictures = [...new Set([image, product.image, ...variants.map(variant => variant.image)].filter(Boolean))];
-  const display = galleryImage && pictures.includes(galleryImage) ? galleryImage : image;
+  const legacy = [...new Set([option?.image, product.image, ...variants.map(variant => variant.image)].filter(Boolean))]
+    .map(src => ({ src, alt: '' }));
+  const pictures = photos.length ? [...photos, ...legacy.filter(photo => photo.src === option?.image)] : legacy;
+  const variantImage = variantSelected && (photos.find(photo => photo.variant_id === option?.id)?.src || option?.image);
+  const display = pictures.find(photo => photo.src === (galleryImage || variantImage)) || pictures[0];
   useEffect(() => { if (ready) recordView(product.slug); }, [ready, product.slug, recordView]);
   return <div className="product-detail">
     <div className="detail-gallery"><div className="detail-photo">
-      {display ? <a href={display} target="_blank" rel="noreferrer" aria-label="Open full-size product image"><img src={display} alt={product.name}/></a> : <Package size={72}/>}
+      {display ? <a href={display.src} target="_blank" rel="noreferrer" aria-label="Open full-size product image"><img src={display.src} alt={display.alt || product.name}/></a> : <Package size={72}/>}
       <SaveButton slug={product.slug}/></div>
-      {pictures.length > 1 && <div className="gallery-thumbs">{pictures.map((picture, index) => <button key={picture} type="button" onClick={() => setGalleryImage(picture)} aria-label={`Show product image ${index + 1}`} aria-pressed={display === picture}><img src={picture} alt=""/></button>)}</div>}
+      {pictures.length > 1 && <div className="gallery-thumbs">{pictures.map((picture, index) => <button key={picture.src} type="button" onClick={() => setGalleryImage(picture.src)} aria-label={`Show image ${index + 1}${picture.alt ? ': ' + picture.alt : ''}`} aria-pressed={display?.src === picture.src}><img src={picture.src} loading="lazy" alt=""/></button>)}</div>}
     </div>
     <div className="detail-info">
       <Link className="store-label" href={`/store/${product.store_slug}`}>Shop {product.store_name}</Link>
@@ -144,7 +147,7 @@ export function ProductPurchase({ product, variants }) {
       <p>{product.description}</p>
       <div className="detail-price">{option && <><strong>{money(option.price)}</strong>{option.compare_at > option.price && <del>{money(option.compare_at)}</del>}</>}</div>
       {variants.length > 1 && <fieldset className="variant-pick"><legend>Option <strong>{option?.name}</strong></legend>
-        <div>{variants.map(variant => <button key={variant.id} className={variant.id === id ? 'selected' : ''} type="button" aria-pressed={variant.id === id} onClick={() => { setId(variant.id); setQuantity(1); setGalleryImage(null); }}>{variant.name}{variant.stock === 0 ? ' · Sold out' : ''}</button>)}</div>
+        <div>{variants.map(variant => <button key={variant.id} className={variant.id === id ? 'selected' : ''} type="button" aria-pressed={variant.id === id} onClick={() => { setId(variant.id); setVariantSelected(true); setQuantity(1); setGalleryImage(null); }}>{variant.name}{variant.stock === 0 ? ' · Sold out' : ''}</button>)}</div>
       </fieldset>}
       <div className={option?.stock ? 'in-stock' : 'out-stock'}>{option?.stock ? (option.stock <= 5 ? `Only ${option.stock} left` : 'In stock') : 'Currently unavailable'}</div>
       {option && <p className="variant-sku">SKU {option.sku}</p>}

@@ -5,7 +5,7 @@ import { CompareButton, QuickAdd, SaveButton } from '@/components/shop-client';
 
 export function ProductCard({ product, list = false }) {
   const discount = product.compare_at > product.price ? Math.round((1 - product.price / product.compare_at) * 100) : 0;
-  const image = product.variant_image || product.image;
+  const image = product.cover_image || product.variant_image || product.image;
   return <article className="product-card">
     <div className="product-photo">
       <Link href={`/product/${product.slug}`} aria-label={product.name}>{image ? <img src={image} alt="" loading="lazy"/> : <Package size={48}/>}</Link>

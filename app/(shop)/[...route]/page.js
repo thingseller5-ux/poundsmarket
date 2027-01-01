@@ -6,6 +6,7 @@ import { Basket, OrderLookup, ProductPurchase } from '@/components/shop-client';
 import { ProductComparison, RecentProducts, SavedProducts } from '@/components/saved';
 import { infoTitles, ShopInfoPage } from '@/components/shop-info';
 import { stripeRequested } from '@/lib/payments';
+import { productPhotos } from '@/lib/product-images';
 
 const pageNames = { search: 'Browse products', deals: 'Today’s deals', new: 'New arrivals', saved: 'Saved products', cart: 'Your basket',
   checkout: 'Checkout', orders: 'Track an order', stores: 'Store directory', departments: 'Shop by department',
@@ -51,14 +52,15 @@ export default async function ShopPage({ params, searchParams }) {
     const product = await productBySlug(slug);
     if (!product) notFound();
     const trail = categoryTrail(product.category_id, categories);
-    const [variants, recommendations] = await Promise.all([
+    const [variants, recommendations, photos] = await Promise.all([
       all('SELECT * FROM variants WHERE product_id = ? AND active = 1 ORDER BY id', product.id),
       catalog({ category: trail[0]?.id, limit: 6 }),
+      productPhotos(product.id, true),
     ]);
     const related = recommendations.filter(item => item.id !== product.id).slice(0, 5);
     return <div className="wrap page-content">
       <Breadcrumbs entries={[...trailEntries(trail), { name: product.store_name, href: `/store/${product.store_slug}` }, { name: product.name }]}/>
-      <ProductPurchase key={product.id} product={product} variants={variants}/>
+      <ProductPurchase key={product.id} product={product} variants={variants} photos={photos}/>
       <div className="product-facts">
         <section className="surface product-description"><h2>About this item</h2><p>{product.description}</p>
           {product.highlights && <ul>{product.highlights.split('\n').filter(Boolean).map((item, i) => <li key={i}>{item}</li>)}</ul>}</section>

@@ -9,6 +9,7 @@ const tables = {
   stores: ['id', 'slug', 'name', 'category_id', 'description'],
   products: ['id', 'slug', 'name', 'store_id', 'image', 'description', 'highlights', 'rating', 'reviews', 'featured', 'active'],
   variants: ['id', 'product_id', 'sku', 'name', 'price', 'compare_at', 'stock', 'image', 'active'],
+  product_images: ['id', 'product_id', 'variant_id', 'position', 'alt', 'contents'],
   orders: ['id', 'request_id', 'name', 'email', 'address', 'city', 'postcode', 'status', 'subtotal', 'shipping', 'created_at',
     'payment_method', 'payment_status', 'payment_expires', 'stripe_session_id', 'coupon_code', 'discount'],
   order_items: ['id', 'order_id', 'variant_id', 'product_name', 'variant_name', 'sku', 'price', 'quantity'],
@@ -21,7 +22,7 @@ const tables = {
 };
 const identities = ['categories', 'stores', 'products', 'variants', 'order_items', 'order_activity', 'promotions'];
 const migration = new URL('../supabase/migrations/20261231115625_poundsmarket_core.sql', import.meta.url);
-const updates = ['20261231122139_order_fulfilment.sql', '20261231122412_promotions.sql'];
+const updates = ['20261231122139_order_fulfilment.sql', '20261231122412_promotions.sql', '20270101130608_product_gallery.sql'];
 
 async function migrateUpdates(client) {
   const applied = [];

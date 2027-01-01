@@ -17,7 +17,7 @@ export async function GET(request, { params }) {
   const slug = (url.searchParams.get('department') || '').slice(0, 100);
   const category = slug ? await one('SELECT id FROM categories WHERE slug = ?', slug) : null;
   const products = (await catalog({ query: q, category: category?.id, limit: 6 })).map(product => ({
-    name: product.name, slug: product.slug, store: product.store_name, price: product.price, image: product.variant_image || product.image,
+    name: product.name, slug: product.slug, store: product.store_name, price: product.price, image: product.cover_image || product.variant_image || product.image,
   }));
   const departments = category ? [] : await all('SELECT name,slug FROM categories WHERE instr(lower(name),lower(?)) > 0 ORDER BY parent_id IS NOT NULL, name LIMIT 4', q);
   return reply({ products, departments });
