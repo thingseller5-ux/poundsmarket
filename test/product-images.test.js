@@ -22,7 +22,9 @@ test('uploaded photos keep their order, cover, variant and fallback across the c
   await assert.rejects(mutateGallery(product.id, { kind: 'upload', variantId: other.id, contents }), /from this product/);
 
   const [front] = await mutateGallery(product.id, { kind: 'upload', variantId: null, contents });
-  const [, back] = await mutateGallery(product.id, { kind: 'upload', variantId: product.variant_id, contents });
+  const upload = { kind: 'upload', id: '00000000-0000-4000-8000-000000000001', variantId: product.variant_id, contents };
+  const [, back] = await mutateGallery(product.id, upload);
+  assert.equal((await mutateGallery(product.id, upload)).length, 2);
   assert.equal((await cartLines([{ id: product.variant_id, quantity: 1 }]))[0].image, back.src);
   await mutateGallery(product.id, { kind: 'cover', id: back.id });
   assert.equal((await catalog({ slugs: [product.slug] }))[0].cover_image, back.src);

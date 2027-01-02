@@ -5,6 +5,7 @@ import { mutate, signIn, signOut } from '@/app/admin/actions';
 import { AdminOrderDetail, AdminOrderQueue, OrderStatus } from '@/components/admin-orders';
 import { AdminPromotionEditor, AdminPromotions } from '@/components/admin-promotions';
 import { AdminProductGallery } from '@/components/admin-product-gallery';
+import { AdminNewProductForm } from '@/components/admin-new-product-form';
 import { adminLoginMode, adminSession } from '@/lib/admin-auth';
 import { all, categoryTrail, one, storefrontSettings } from '@/lib/db';
 import { money } from '@/lib/format';
@@ -191,15 +192,8 @@ async function Editor({ current, record, product }) {
   const variants = current === 'products' && record ? await all('SELECT * FROM variants WHERE product_id=? ORDER BY id', record.id) : [];
   const photos = current === 'products' && record ? await productPhotos(record.id) : [];
   const storefront = current === 'categories' ? 'category' : current.slice(0, -1);
-  return <>
-    <Heading title={record ? record.name : `Add ${type}`} detail={isVariant ? product.name : undefined} back={{ href: base, label: isVariant ? 'Back to product' : `Back to ${current}` }}
-      action={record && !isVariant && <Link className="admin-secondary" href={`/${storefront}/${record.slug}`}><ExternalLink size={16}/> View storefront</Link>}/>
-    {current === 'products' && record && <nav className="product-editor-nav" aria-label="Product sections">
-      <a href="#product-details">Details</a><a href="#product-images">Photos</a><a href="#product-variants">Variants</a>
-      {(!record.active || !variants.some(variant => variant.active)) && <span className="status">{record.active ? 'Needs a visible variant' : 'Hidden'}</span>}
-    </nav>}
-    <section id={current === 'products' ? 'product-details' : undefined} className="admin-panel admin-edit-panel"><div className="admin-panel-title"><h2>{type[0].toUpperCase() + type.slice(1)} details</h2></div>
-      <form className="admin-edit-form" action={action}>
+  const isNewProduct = current === 'products' && !record;
+  const fields = <>
         <TextInput name="name" label={isVariant ? 'Option name' : 'Name'} value={record?.name} required maxLength={100}/>
         {!isVariant && <TextInput name="slug" label="URL slug" value={record?.slug} maxLength={100} placeholder="Generated from name when blank"/>}
         {current === 'categories' && <label>Parent category<select name="parent" defaultValue={record?.parent_id || ''}><option value="">None · top-level department</option>{categories.filter(c => c.id !== record?.id).map(c =>
@@ -223,9 +217,20 @@ async function Editor({ current, record, product }) {
           <TextInput name="stock" label="Stock quantity" value={record?.stock ?? 0} type="number" required min="0" max="1000000" step="1"/></>}
         {(current === 'products' || isVariant) && <label className="admin-check"><input type="checkbox" name="active" defaultChecked={record ? !!record.active : true}/> Visible in storefront</label>}
         {current === 'products' && <label className="admin-check"><input type="checkbox" name="featured" defaultChecked={!!record?.featured}/> Prioritise in featured sorting</label>}
-        {current === 'products' && !record && <p className="muted">Save the product to upload photos and add variants. Add a visible variant with a price before shoppers can find it in the catalog.</p>}
+        {isNewProduct && <p className="muted">After saving, add a visible variant with a price to make this product available in the catalog.</p>}
+  </>;
+  return <>
+    <Heading title={record ? record.name : `Add ${type}`} detail={isVariant ? product.name : undefined} back={{ href: base, label: isVariant ? 'Back to product' : `Back to ${current}` }}
+      action={record && !isVariant && <Link className="admin-secondary" href={`/${storefront}/${record.slug}`}><ExternalLink size={16}/> View storefront</Link>}/>
+    {current === 'products' && record && <nav className="product-editor-nav" aria-label="Product sections">
+      <a href="#product-details">Details</a><a href="#product-images">Photos</a><a href="#product-variants">Variants</a>
+      {(!record.active || !variants.some(variant => variant.active)) && <span className="status">{record.active ? 'Needs a visible variant' : 'Hidden'}</span>}
+    </nav>}
+    <section id={current === 'products' ? 'product-details' : undefined} className="admin-panel admin-edit-panel"><div className="admin-panel-title"><h2>{type[0].toUpperCase() + type.slice(1)} details</h2></div>
+      {isNewProduct ? <AdminNewProductForm>{fields}</AdminNewProductForm> : <form className="admin-edit-form" action={action}>
+        {fields}
         <div className="admin-editor-actions"><button className="admin-primary">Save {type}</button><Link className="admin-secondary" href={base}>Cancel</Link></div>
-      </form>
+      </form>}
     </section>
     {current === 'products' && record && <AdminProductGallery key={record.id} productId={record.id} photos={photos} variants={variants} fallback={record.image}/>}
     {current === 'products' && record && <section id="product-variants" className="admin-panel">

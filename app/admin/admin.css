@@ -178,3 +178,13 @@
 .product-media-details input, .product-media-details select {
   border: 1px solid var(--admin-border); border-radius: 5px; min-height: 34px; padding: 5px 7px; width: 100%;
 }
+.admin-new-product-fields {
+  display: grid; align-content: start; gap: 13px; padding: 0; margin: 0; border: 0; min-width: 0;
+}
+.admin-new-product-media h3 { font-size: 16px; margin: 0 0 8px; }
+.admin-new-product-files { padding: 0; margin: 8px 0 0; list-style: none; }
+.admin-new-product-files li {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  font-size: 13px; overflow-wrap: anywhere; border-bottom: 1px solid var(--admin-border); padding: 6px 0;
+}
+.admin-new-product-files small { display: block; color: var(--admin-muted); }

@@ -15,7 +15,7 @@ export async function saveProductPhoto(productId, form) {
     if ((variantId !== null && (!Number.isSafeInteger(variantId) || variantId <= 0)) || alt.length > 160) {
       throw new GalleryError('Choose a valid variant and use 160 characters or fewer for alt text.');
     }
-    if (kind !== 'upload' && (typeof id !== 'string' || !mediaId.test(id))) throw new GalleryError('Choose a valid photo.');
+    if ((kind !== 'upload' || id !== null) && (typeof id !== 'string' || !mediaId.test(id))) throw new GalleryError('Choose a valid photo.');
     const contents = kind === 'upload' ? await preparePhoto(form.get('photo')) : undefined;
     const photos = await mutateGallery(productId, { kind, id, alt, variantId, contents });
     revalidatePath('/admin/products');

@@ -74,6 +74,37 @@ const getSlug = (form, name) => {
   return slug;
 };
 
+async function saveProduct(id, form) {
+  const name = text(form, 'name', 100, true);
+  const values = [getSlug(form, name), name, integer(form, 'store', 1, Number.MAX_SAFE_INTEGER), imageFrom(form),
+    text(form, 'description', 5000, true), text(form, 'highlights', 2500), isChecked(form, 'featured'), isChecked(form, 'active')];
+  if (id) {
+    await run('UPDATE products SET slug=?,name=?,store_id=?,image=?,description=?,highlights=?,featured=?,active=? WHERE id=?', ...values, id);
+    return id;
+  }
+  return (await one('INSERT INTO products (slug,name,store_id,image,description,highlights,featured,active) VALUES (?,?,?,?,?,?,?,?) RETURNING id', ...values)).id;
+}
+
+function adminFailure(kind, error) {
+  if (error.code === '23505' || error.message.includes('UNIQUE constraint')) return kind === 'promotions' ? 'That promo code is already in use.' : 'That URL slug or SKU is already in use.';
+  if (error.code === '23503' || error.message.includes('FOREIGN KEY constraint')) return 'The associated record is missing or still in use.';
+  if (!error.code) return error.message;
+  console.error('Admin database error:', error.code);
+  return 'Could not save the change. Try again.';
+}
+
+export async function createProduct(form) {
+  if (!(await adminSession())) return { error: 'Your admin session expired. Sign in and try again.' };
+  let id;
+  try {
+    id = await saveProduct(null, form);
+  } catch (error) {
+    return { error: adminFailure('products', error) };
+  }
+  revalidatePath('/', 'layout');
+  return { id };
+}
+
 export async function mutate(kind, id, parent, form) {
   if (!(await adminSession())) redirect('/admin/login');
   let destination = '/admin';
@@ -134,12 +165,7 @@ export async function mutate(kind, id, parent, form) {
     } else if (kind === 'products') {
       destination = '/admin/products';
       errorPath = destination + '/' + (id || 'new');
-      const name = text(form, 'name', 100, true);
-      const values = [getSlug(form, name), name, integer(form, 'store', 1, Number.MAX_SAFE_INTEGER), imageFrom(form),
-        text(form, 'description', 5000, true), text(form, 'highlights', 2500), isChecked(form, 'featured'), isChecked(form, 'active')];
-      if (id) await run('UPDATE products SET slug=?,name=?,store_id=?,image=?,description=?,highlights=?,featured=?,active=? WHERE id=?', ...values, id);
-      else id = (await one('INSERT INTO products (slug,name,store_id,image,description,highlights,featured,active) VALUES (?,?,?,?,?,?,?,?) RETURNING id', ...values)).id;
-      destination += '/' + id;
+      destination += '/' + await saveProduct(id, form);
     } else if (kind === 'variants') {
       destination = '/admin/products/' + parent;
       errorPath = destination + '/variants/' + (id || 'new');
@@ -191,10 +217,7 @@ export async function mutate(kind, id, parent, form) {
       await run(`DELETE FROM ${table} WHERE id=?`, id);
     }
   } catch (error) {
-    if (error.code === '23505' || error.message.includes('UNIQUE constraint')) failure = kind === 'promotions' ? 'That promo code is already in use.' : 'That URL slug or SKU is already in use.';
-    else if (error.code === '23503' || error.message.includes('FOREIGN KEY constraint')) failure = 'The associated record is missing or still in use.';
-    else if (!error.code) failure = error.message;
-    else { console.error('Admin database error:', error.code); failure = 'Could not save the change. Try again.'; }
+    failure = adminFailure(kind, error);
   }
   if (failure) redirect(`${errorPath}?error=${encodeURIComponent(failure)}`);
   revalidatePath('/', 'layout');
